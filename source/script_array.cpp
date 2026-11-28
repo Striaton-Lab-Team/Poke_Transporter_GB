@@ -580,7 +580,7 @@ bool run_conditional(int index)
         }
         else
         {
-            return (get_dex_completion(1, false) == 99) ||
+            return (get_dex_completion(2, false) == 99) ||
                    g_debug_options.ignore_dex_completion;
         }
 
