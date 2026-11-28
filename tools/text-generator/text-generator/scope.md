@@ -1,0 +1,1 @@
+Top level is section, followed by key. Each key has the info about the box itself (id, num lines, pixels per line, etc), followed by each language and the bytes and text of that language.
