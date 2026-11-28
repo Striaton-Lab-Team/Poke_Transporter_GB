@@ -1,5 +1,5 @@
 ## About
-Poké Transporter GB is a tool created to transfer Pokémon from Pokémon Red, Blue, Yellow, Gold, Silver, and Crystal to Pokémon Ruby, Sapphire, FireRed, LeafGreen, and Emerald. Poké Transporter GB is designed to emulate what GameFreak may have released should they persued it. Many inspirations were taken from the Pal Park, PokéTransfer Lab, and PokéTransporter to keep a "GameFreak" feeling.
+Poké Transporter GB is a tool created to transfer Pokémon from Pokémon Red, Blue, Yellow, Gold, Silver, and Crystal to Pokémon Ruby, Sapphire, FireRed, LeafGreen, and Emerald. Poké Transporter GB is designed to emulate what GameFreak may have released should they pursue it. Many inspirations were taken from the Pal Park, PokéTransfer Lab, and PokéTransporter to keep a "GameFreak" feeling.
 
 _Poké Transporter GB WILL modify both your generation 3 and generation 1/2 save file. The program is designed to not corrupt anything, but if you do not wish to modify your save file then you should bypass this experience._
 
@@ -7,7 +7,7 @@ _**Please note that although Poké Transporter GB is no longer in beta, save fil
 _**Poké Transporter GB is also NOT compatible with bootleg versions of any Pokémon game. Using a bootleg version WILL cause your Pokémon to disappear!**._
 
 ## Notes
-Pokémon Transfered using Poké Transporter GB *will* be removed from Red, Blue, Yellow, Gold, Silver, or Crystal.
+Pokémon Transferred using Poké Transporter GB *will* be removed from Red, Blue, Yellow, Gold, Silver, or Crystal.
 
 Poke Transporter GB supports original gen III cartridges AND the gen III games in mode B on the [EZ Flash Omega Definitive Edition flashcart](docs/EZ_Flash_Omega_DE.md).
 
@@ -23,7 +23,7 @@ There are 3 main ways to run the Poké Transporter GB ROM on a Game Boy Advance:
 
 EZ Flash Omega DE users, read [this](docs/EZ_Flash_Omega_DE.md)!
 
-Please note that transfering Pokémon will only work with a Game Boy Color Link Cable. Game Boy Advance Link Cables will not work.
+Please note that transferring Pokémon will only work with a Game Boy Color Link Cable. Game Boy Advance Link Cables will not work.
 
 NOTE: If you're using the Loader ROM (Poke_Transporter_GB_standalone.gba) instead of the Multiboot ROM (Poke_Transporter_GB_mb.gba),
 you could run into trouble when swapping in the gen3 cartridge: Some cartridges cause the GBA to reset when inserted.
@@ -33,7 +33,7 @@ If you have this problem, you could:
 
 - Use the 2 GBA method as described [here](docs/EZ_Flash_Omega_DE.md#method-2-2-gbas)
 
-## Modifications to Transfered Pokémon
+## Modifications to Transferred Pokémon
 
 Poké Transporter GB utilizes the LEGAL method of the Pokémon Community Conversion Standard for converting Pokémon from Generation 1 and 2 to Generation 3. You can view the documentation for the PCCS [here](https://github.com/GearsProgress/Pokemon-Community-Conversion-Standard)!
 
