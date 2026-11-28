@@ -137,7 +137,7 @@ void update_memory_buffer_checksum(u8 *sector_buffer, bool hall_of_fame)
 
     // Section 13 is the last PC buffer (I) and that one only has 2000 bytes of data.
     // source: https://bulbapedia.bulbagarden.net/wiki/Save_data_structure_(Generation_III)#Section_ID
-    const u32 num_of_bytes = (sector_buffer[SECTION_ID_OFFSET] != 13) ? 3968 : 2000;
+    const u32 num_of_bytes = (sector_buffer[SECTION_ID_OFFSET] != 13 || hall_of_fame) ? 3968 : 2000;
 
     // Assemble words manually to avoid alignment and aliasing issues when the
     // sector buffer is only guaranteed to be byte-aligned. So not 32-bit aligned.
