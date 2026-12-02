@@ -171,11 +171,7 @@ int Box_Menu::box_main(PokeBox* box, Version vers)
                     ptgb_write_simple(val, true);
                 }
                 tte_set_pos(14, 98);
-
-                if(nameEntryIndex == MISSINGNO)
-                {
-                    nameEntryIndex = 0;
-                }
+                
                 namesReader.readFile(nameEntryIndex, single_name_buffer);
                 ptgb_write_simple(single_name_buffer, true);
 

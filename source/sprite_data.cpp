@@ -536,13 +536,9 @@ void load_temp_box_sprites(PokeBox *box)
             if (curr_pkmn->isValid || g_debug_options.dont_hide_invalid_pkmn)
             {
                 int dex_num = curr_pkmn->getSpeciesIndexNumber();
-                if (dex_num == 201)
+                if (dex_num == UNOWN)
                 {
                     dex_num = POKEMON_ARRAY_SIZE + curr_pkmn->getUnownLetter();
-                }
-                else if (curr_pkmn->getSpeciesIndexNumber() == MISSINGNO)
-                {
-                    dex_num = 0;
                 }
 
                 u32 sprite_location = (*(u32 *)(curr_GBA_rom.loc_gMonIconTable + (dex_num * 4)));
@@ -1070,10 +1066,6 @@ void update_front_box_sprite(Pokemon *curr_pkmn, bool make_greyscale)
             dex_num = 412 + curr_pkmn->getUnownLetter();
         }
     }
-    else if (curr_pkmn->getSpeciesIndexNumber() == MISSINGNO)
-    {
-        dex_num = 0;
-    }
     else if (curr_pkmn->getSpeciesIndexNumber() == TREECKO)
     {
         dex_num = 277;
@@ -1121,10 +1113,6 @@ void update_menu_sprite(PokeBox *box, int index, int frame)
         {
             dex_num = 412 + curr_pkmn->getUnownLetter();
         }
-    }
-    else if (curr_pkmn->getSpeciesIndexNumber() == MISSINGNO)
-    {
-        dex_num = 0;
     }
     else if (curr_pkmn->getSpeciesIndexNumber() == TREECKO)
     {
