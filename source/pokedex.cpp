@@ -17,7 +17,7 @@
 Dex dex_array[DEX_MAX];
 int dex_shift = 0;
 int dex_x_cord = 8;
-int speed = 0;
+int speed = 20;
 int delay = 0;
 int count = 0;
 Button kanto_count;
@@ -266,8 +266,13 @@ int __attribute__((noinline)) pokedex_loop()
             }
             //global_next_frame(); // This is a bit silly, but it works. Makes the types one frame off from the text, but that's 'fine'
             // Eventually it could be optimized to move the labels around, but this honestly makes the most sense. Less code but one frame different
+            mythic_skip = 0;
             for (int i = 0; i < DEX_MAX; i++)
             {
+                if (dex_shift + i + 1 == 151 && !mew_caught)
+                {
+                    mythic_skip++;
+                }
                 load_type_sprites((const u8*)TYPES, dex_shift + i + 1 + mythic_skip, i, is_caught(dex_shift + i + 1 + mythic_skip));
             }
             update = false;
