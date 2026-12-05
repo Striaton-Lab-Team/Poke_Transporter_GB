@@ -306,6 +306,7 @@ enum LinkConnectionError
 {
     NO_ERROR,
     PACKET_TIMED_OUT,
+    UNKNOWN_GB_GAME,
     CHECKSUM_MISMATCH,
     ECHO_MISMATCH,
     ERROR_FLAG,

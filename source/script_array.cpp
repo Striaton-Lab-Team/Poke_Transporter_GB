@@ -264,7 +264,7 @@ const script_obj_params transfer_script_params[SCRIPT_SIZE] = {
         .next_if_true = PTGB_DIA_TRANS_GOOD},
     // COND_ERROR_TIMEOUT_ONE
     {.conditional_index = COND_ERROR_TIMEOUT_ONE,
-        .next_if_true = COND_ERROR_TIMEOUT_TWO,
+        .next_if_true = COND_ERROR_UNKNOWN_GB_GAME,
         .next_if_false = PTGB_DIA_ERROR_TIME_ONE},
     // COND_ERROR_DISCONNECT
     {.conditional_index = COND_ERROR_DISCONNECT,
@@ -275,7 +275,7 @@ const script_obj_params transfer_script_params[SCRIPT_SIZE] = {
         .next_if_true = COND_ERROR_COLOSSEUM,
         .next_if_false = PTGB_DIA_ERROR_COM_ENDED},
     // COND_ERROR_TIMEOUT_TWO
-    {.conditional_index = COND_ERROR_TIMEOUT_TWO,
+    {.conditional_index = COND_ERROR_UNKNOWN_GB_GAME,
         .next_if_true = COND_ERROR_COM_ENDED,
         .next_if_false = PTGB_DIA_ERROR_TIME_TWO},
     // COND_ERROR_COLOSSEUM
@@ -519,6 +519,8 @@ bool run_conditional(int index)
     switch (index)
     {
 
+    // All of these conditionals need to be fixed, 
+    // but also this is all getting ripped out next anyway with the text engine so...
     case COND_ERROR_COM_ENDED:
         return globalLinkCable.lastError != COND_ERROR_COM_ENDED;
 
@@ -528,8 +530,8 @@ bool run_conditional(int index)
     case COND_ERROR_TIMEOUT_ONE:
         return globalLinkCable.lastError != COND_ERROR_TIMEOUT_ONE;
 
-    case COND_ERROR_TIMEOUT_TWO:
-        return globalLinkCable.lastError != COND_ERROR_TIMEOUT_TWO;
+    case COND_ERROR_UNKNOWN_GB_GAME:
+        return globalLinkCable.lastError != UNKNOWN_GB_GAME;
 
     case COND_ERROR_COLOSSEUM:
         return globalLinkCable.lastError != COND_ERROR_COLOSSEUM;
@@ -694,16 +696,19 @@ bool run_conditional(int index)
 
             obj_unhide(gb_flag, 0);
             obj_set_pos(gb_flag, 1.5 * 8, 14 * 8);
-        
-            globalLinkCable.LinkCommand_ReadMemorySection(globalLinkCable.pccsROMptr->wCurrentBoxNum, &globalLinkCable.boxNum, 1);
-            globalLinkCable.boxNum &= 0x7F; // The highest bit of boxNum is set when the box has been changed, so discard it
 
-            byte boxDataArray[globalLinkCable.pccsROMptr->box_data_size];
-            globalLinkCable.LinkCommand_ReadMemorySection(globalLinkCable.pccsROMptr->wBoxDataStart,
-            boxDataArray, globalLinkCable.pccsROMptr->box_data_size);
+            if (globalLinkCable.pccsROMptr != nullptr)
+            {
+                globalLinkCable.LinkCommand_ReadMemorySection(globalLinkCable.pccsROMptr->wCurrentBoxNum, &globalLinkCable.boxNum, 1);
+                globalLinkCable.boxNum &= 0x7F; // The highest bit of boxNum is set when the box has been changed, so discard it
 
-            box.loadData(globalLinkCable.gen, globalLinkCable.lang,
-            boxDataArray);
+                byte boxDataArray[globalLinkCable.pccsROMptr->box_data_size];
+                globalLinkCable.LinkCommand_ReadMemorySection(globalLinkCable.pccsROMptr->wBoxDataStart,
+                boxDataArray, globalLinkCable.pccsROMptr->box_data_size);
+
+                box.loadData(globalLinkCable.gen, globalLinkCable.lang,
+                boxDataArray);
+            }
         }
         reload_textbox_background();
         load_flex_background(FBG_Fennel, 2);

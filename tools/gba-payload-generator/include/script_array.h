@@ -34,7 +34,7 @@
 #define COND_ERROR_TIMEOUT_ONE CMDS_END + 0 // Didn't talk to the Cable Club attendant fast enough or cable not connected
 #define COND_ERROR_DISCONNECT CMDS_END + 1  // If you unplug the cable after starting SPI
 #define COND_ERROR_COM_ENDED CMDS_END + 2   // If you don't save the game
-#define COND_ERROR_TIMEOUT_TWO CMDS_END + 3 // ???
+#define COND_ERROR_UNKNOWN_GB_GAME CMDS_END + 3 // If the GB Game is not recognized
 #define COND_ERROR_COLOSSEUM CMDS_END + 4   // If the player selects the battle colosseum (shouldn't be possible)
 #define COND_BEAT_E4 CMDS_END + 5
 #define COND_MG_ENABLED CMDS_END + 6

@@ -451,6 +451,8 @@ void LinkConnection::writeData()
 
 void LinkConnection::handleStateLogic()
 {
+  nextOutData = 0x00; // Set to default first
+
   switch (enterState)
   {
   case INITIAL_CONNECTION:
@@ -599,7 +601,7 @@ void LinkConnection::handleStateLogic()
         exitState = WAIT_FOR_CHECKSUM_PAYLOAD;
       }
     }
-      nextOutData = payloadBuffer[subStateCounter];
+    nextOutData = payloadBuffer[subStateCounter];
     break;
 
   case MAIL:
@@ -630,11 +632,15 @@ void LinkConnection::handleStateLogic()
       loadCurrGameFromChecksum();
       if (currROM == GB_ROM_ERROR)
       {
-        while(true){}
         // Add in an error message thrown here once we, ya know, rewrite the text engine to make that possible
+        exitState = END;
+        lastError = UNKNOWN_GB_GAME;
       }
-      loadPayloadByROM(currROM);
-      exitState = SEND_SPECIFIC_PAYLOAD;
+      else
+      {
+        loadPayloadByROM(currROM);
+        exitState = SEND_SPECIFIC_PAYLOAD;
+      }
     }
     else
     {

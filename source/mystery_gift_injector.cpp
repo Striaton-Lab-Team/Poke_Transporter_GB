@@ -249,7 +249,7 @@ static void loadProcessedTextEntry(const u16 *charset, FileContainerReader &text
         {
             if(*curText == 0xFC && (get_char_from_charset(charset, (u16)(*(curText + 1))) == 0x01)) // Removes colored text
             {
-                curText += 2;
+                curText += 3; // one byte for the escape character, one for the function, and one for the variable.
                 continue;
             }
         }
@@ -305,9 +305,12 @@ static u32 __attribute__((noinline)) injectTextEntryIntoBuffer(const u16 *charse
 
     loadProcessedTextEntry(charset, textReader, selectedEntryIndex, tempBuffer, bufferDepth);
     // Move the existing buffer content to make room for the new text entry
-    memmove(curBuffer + bufferDepth, curBuffer, bufferSize - bufferPos - bufferDepth);
-    // now copy the processed text into the buffer at the current position
-    memcpy(curBuffer, tempBuffer, bufferDepth);
+    if (bufferDepth > bufferSize)
+    {
+        memmove(curBuffer + bufferDepth, curBuffer, bufferSize - bufferPos - bufferDepth);
+        // now copy the processed text into the buffer at the current position
+        memcpy(curBuffer, tempBuffer, bufferDepth);
+    }
     free(tempBuffer);
 
     // mystery_gift_builder in gba-payload-generator reserves space for the largest entry of the first_time/second_time pair.
