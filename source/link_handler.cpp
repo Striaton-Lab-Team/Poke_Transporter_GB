@@ -455,7 +455,7 @@ void LinkConnection::handleStateLogic()
 
   switch (enterState)
   {
-  case INITIAL_CONNECTION:
+  case INITIAL_CONNECTION: // This should never run, but just in case we have it just change to DISCOVERY_RESET.
     nextOutData = 0x01;
     exitState = DISCOVERY_RESET;
     break;
@@ -646,14 +646,6 @@ void LinkConnection::handleStateLogic()
     {
       nextOutData = 0xFD;
     }
-    break;
-
-  case WAIT_FOR_SECOND_PAYLOAD:
-    if (inData == 0xFD)
-    {
-      exitState = SEND_SPECIFIC_PAYLOAD;
-    }
-    // nextOutData defaults to 0x00
     break;
 
   case SEND_SPECIFIC_PAYLOAD:
@@ -1509,7 +1501,11 @@ bool LinkConnection::LinkCommand_ReadMemorySection(u32 dataPointer, byte outArra
     waitForEnd();
   }
 
-  LinkCommand_ModifySRAMAccess(false, dataPointer >> 16);
+  // We only need to close the SRAM if we opened it (ie the dataPointer is larger than 0xFFFF)
+  if (dataPointer > 0xFFFF)
+  {
+    LinkCommand_ModifySRAMAccess(false, dataPointer >> 16);
+  }
 
   return true;
 }

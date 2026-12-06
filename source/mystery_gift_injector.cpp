@@ -305,12 +305,9 @@ static u32 __attribute__((noinline)) injectTextEntryIntoBuffer(const u16 *charse
 
     loadProcessedTextEntry(charset, textReader, selectedEntryIndex, tempBuffer, bufferDepth);
     // Move the existing buffer content to make room for the new text entry
-    if (bufferDepth > bufferSize)
-    {
-        memmove(curBuffer + bufferDepth, curBuffer, bufferSize - bufferPos - bufferDepth);
-        // now copy the processed text into the buffer at the current position
-        memcpy(curBuffer, tempBuffer, bufferDepth);
-    }
+    memmove(curBuffer + bufferDepth, curBuffer, bufferSize - bufferPos - bufferDepth);
+    // now copy the processed text into the buffer at the current position
+    memcpy(curBuffer, tempBuffer, bufferDepth);
     free(tempBuffer);
 
     // mystery_gift_builder in gba-payload-generator reserves space for the largest entry of the first_time/second_time pair.
