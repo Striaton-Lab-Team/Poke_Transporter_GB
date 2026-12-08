@@ -103,6 +103,7 @@ LinkPacket::LinkPacket(PayloadCommand cmd, byte arg1, byte arg2, u16 addr)
   argument[1] = arg2;
   pointer = addr;
   inUse = true;
+  isDummy = false;
 };
 
 void LinkPacket::loadSecondaryPayload(byte *payload, int payloadSize)
@@ -683,8 +684,15 @@ void LinkConnection::handleStateLogic()
       nextOutData = 0xFD;
       break;
     case 1:
-      nextOutData = linkPacketArrIndex;
-      currOutgoingPacket->packetID = linkPacketArrIndex;
+      if (currOutgoingPacket->isDummy)
+      {
+        nextOutData = DUMMY_PACKET_ID;
+      }
+      else
+      {
+        nextOutData = linkPacketArrIndex;
+        currOutgoingPacket->packetID = linkPacketArrIndex;
+      }
       break;
     case 2:
       nextOutData = currOutgoingPacket->command;
@@ -769,8 +777,15 @@ void LinkConnection::handleStateLogic()
                      currOutgoingPacket->command);
       break;
     case 1:
-      nextOutData = linkPacketArrIndex;
-      currOutgoingPacket->packetID = linkPacketArrIndex;
+      if (currOutgoingPacket->isDummy)
+      {
+        nextOutData = DUMMY_PACKET_ID;
+      }
+      else
+      {
+        nextOutData = linkPacketArrIndex;
+        currOutgoingPacket->packetID = linkPacketArrIndex;
+      }
       PTGB_MGBA_INFO("Secondary byte: sub=%d phase=counter out=%X in=%X packet=%X cmd=%d",
                      subStateCounter,
                      nextOutData,
@@ -903,7 +918,7 @@ void LinkConnection::prepareForNextCycle()
     subStateChanged = false;
   }
 
-  if (key_held(KEY_L) && key_held(KEY_R))
+  if (key_held(KEY_L) && key_held(KEY_R) && DEBUG_MODE)
   {
     exitState = END;
   }
@@ -1043,6 +1058,21 @@ bool LinkConnection::processPacket()
                    currIncomingPacket->packetID,
                    dataOutBuffer[INP_COUNTER_INDEX],
                    currIncomingPacket->command);
+    return false;
+  }
+
+  if (currIncomingPacket->packetID == DUMMY_PACKET_ID)
+  {
+    // This packet is a dummy, ignore it
+        PTGB_MGBA_INFO("Dummy packet read. Ignoring.");
+    return false;
+  }
+  
+  if (currIncomingPacket->latestError == PACKET_READ)
+  {
+    // This packet has already been read, ignore it
+        PTGB_MGBA_INFO("Packet already read: %u",
+        currIncomingPacket->packetID);
     return false;
   }
 
@@ -1275,6 +1305,8 @@ bool LinkConnection::LinkCommand_InitalizeConnection(bool waitForCompletion)
   }
 
   PTGB_MGBA_INFO("Running command: InitalizeConnection");
+
+  resetLinkPackets();
 
   globalLinkCable.startConnection(INITIAL_CONNECTION);
 

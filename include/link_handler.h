@@ -346,12 +346,14 @@ enum PayloadCommand
 struct LinkPacket
 {
     bool inUse = false;
+    bool isDummy = true; // set by default, will be overwitten via non-empty constructor.
 
     // Out packet parameters
     PayloadCommand command = CMD_NONE;
     byte argument[2] = {0x00, 0x00};
     u16 pointer = 0xC6DC;
-    byte packetID = 0x7F;
+#define DUMMY_PACKET_ID 0x7F
+    byte packetID = DUMMY_PACKET_ID;
 
     // Incoming data
     LinkConnectionError latestError = NO_ERROR;
