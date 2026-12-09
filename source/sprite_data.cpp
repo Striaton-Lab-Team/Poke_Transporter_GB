@@ -1061,7 +1061,7 @@ void update_front_box_sprite(Pokemon *curr_pkmn, bool make_greyscale)
     int dex_num = curr_pkmn->getSpeciesIndexNumber();
     if (dex_num == 201)
     {
-        if (curr_pkmn->getUnownLetter() > 1)
+        if (curr_pkmn->getUnownLetter() > 0)
         {
             dex_num = 412 + curr_pkmn->getUnownLetter();
         }
@@ -1109,7 +1109,7 @@ void update_menu_sprite(PokeBox *box, int index, int frame)
     int dex_num = curr_pkmn->getSpeciesIndexNumber();
     if (dex_num == 201)
     {
-        if (curr_pkmn->getUnownLetter() > 1)
+        if (curr_pkmn->getUnownLetter() > 0)
         {
             dex_num = 412 + curr_pkmn->getUnownLetter();
         }
