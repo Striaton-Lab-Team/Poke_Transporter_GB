@@ -601,6 +601,7 @@ bool run_conditional(int index)
             set_missingno(true);
             return true;
         }
+        set_missingno(false);
         return false;
 
     case CMD_START_LINK:
