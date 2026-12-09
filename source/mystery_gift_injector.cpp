@@ -132,7 +132,7 @@ static constexpr std::pair<u16, u16> firstTimeTextEntryPairs[] = {
     {RSEFRLG_dia_textYouMustBe_first, RSEFRLG_dia_textYouMustBe_second}
 };
 
-#if BUILD_LANG == 7
+#if PTGB_BUILD_LANGUAGE == 7
 static const u8 **RSEFRLG_spanish_chunk_list = RSEFRLG_spanishLA_chunk_list;
 #else
 static const u8 **RSEFRLG_spanish_chunk_list = RSEFRLG_spanishEU_chunk_list;
