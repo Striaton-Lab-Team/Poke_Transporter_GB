@@ -3,7 +3,8 @@
 #include "flash_mem.h"
 #include <cstring>
 
-#define HALL_OF_FAME 0x01C000
+#define HALL_OF_FAME_START  0x01C000
+#define HALL_OF_FAME_END    0x01E000
 
 Gen3CartridgeSaveReader::Gen3CartridgeSaveReader(u8 *sector_buffer)
     : sector_start_(0xFFFFFFFF)
@@ -142,7 +143,7 @@ void Gen3CartridgeSaveReader::flush()
         return;
     }
 
-    update_memory_buffer_checksum(sector_buffer_, (sector_start_ == HALL_OF_FAME));
+    update_memory_buffer_checksum(sector_buffer_, (sector_start_ >= HALL_OF_FAME_START && sector_start_ < HALL_OF_FAME_END));
     // Real flash requires erase before rewriting bytes that may need 0->1 transitions.
     erase_sector(sector_start_);
     copy_ram_to_save(sector_buffer_, sector_start_, SECTOR_SIZE);
