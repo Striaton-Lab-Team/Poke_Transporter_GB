@@ -187,8 +187,8 @@ int Box_Menu::box_main(PokeBox* box, Version vers)
 
                 update_front_box_sprite(curr_pkmn, true);
                 obj_unhide(grabbed_front_sprite, 0);
-                update_pos = false;
             }
+            update_pos = false;
         }
         VBlankIntrWait();
     }

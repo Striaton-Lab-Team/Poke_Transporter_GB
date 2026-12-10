@@ -167,16 +167,15 @@ int text_loop(int script)
                 }
                 else if (key_hit(KEY_UP))
                 {
-                    if (text_section == 0) {
-                        text_section = NUM_TEXT_SECTIONS - 1;
-                    }
-                    else {
-                        text_section = ((text_section + (NUM_TEXT_SECTIONS - 1)) % NUM_TEXT_SECTIONS);
-                    }
+                    text_section = (text_section + (NUM_TEXT_SECTIONS + 1)) % NUM_TEXT_SECTIONS;
                     update_text = true;
                 }
                 else if (key_hit(KEY_DOWN))
                 {
+                    if (text_section == 0)
+                    {
+                        text_section = NUM_TEXT_SECTIONS;
+                    }
                     text_section = (text_section + (NUM_TEXT_SECTIONS - 1)) % NUM_TEXT_SECTIONS;
                     update_text = true;
                 }
