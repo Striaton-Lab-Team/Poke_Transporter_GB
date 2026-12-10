@@ -78,8 +78,9 @@ void pokedex_init()
     {
         johto_offset = 2;
     }
-    mew_caught = is_caught(151);
-    celebi_caught = is_caught(251);
+    missingno_caught = is_caught(MISSINGNO);
+    mew_caught = is_caught(MEW);
+    celebi_caught = is_caught(CELEBI);
     obj_unhide(up_arrow, 0);
     obj_hide(down_arrow);
 }
