@@ -34,11 +34,14 @@
 LinkSPI linkSPIInstance;
 LinkSPI *linkSPI = &linkSPIInstance;
 
-#define INITIAL_LINK_TIMER (0x4000 / 60)
-#define DISCOVERY_TIMER_MIN 4
-#define DISCOVERY_TIMER_PHASE_MASK 0x0F
-#define DISCOVERY_TIMEOUT_TRANSFERS 2048
-#define DISCOVERY_CONFIRM_TIMEOUT_TRANSFERS 180
+// When we initally connect to the GB, we don't know the pacing of the clock.
+// In order to make sure we aren't continuously missing it, we change the timing over time
+// Once we get a connection, we use our standard pace.
+#define HANDSHAKE_LINK_TIMER (0x4000 / 60) // About one byte per frame
+#define STANDARD_LINK_TIMER 0x0040 // This is about the speed that the GB usually runs at
+#define DISCOVERY_LINK_TIMER_MIN 4
+#define DISCOVERY_TIMER_PHASE_MASK 0x0F // This mask is used to add up to 15 'ticks' to our clock delay
+#define DISCOVERY_RESPONSE_TIMEOUT 180 // Once we have a response from the GB, this is how many transfers we wait before going back and reinitalizing
 
 // Here's a compilation check to ensure that the size of these structs match our expectations.
 // Just update it if you changed the struct members. The data-generator process prints their actual sizes.
@@ -254,15 +257,6 @@ void LinkConnection::loadCurrGameFromChecksum()
 
 void LinkConnection::exchangeBytes()
 {
-  /*
-  int timeout_frames = 10;
-  inData = linkSPI->transfer(outData, [&timeout_frames]()
-                             {
-      // In the mGBA Lua bridge, replies arrive via emulator callbacks between frames.
-      // Waiting here prevents valid bytes from being reported as timeouts.
-      global_next_frame();
-      return --timeout_frames <= 0; });
-  */
   switch (g_debug_options.load_cable_data_from_save)
   {
   case WRITE_CABLE_DATA_MODE_OFF:
@@ -299,42 +293,35 @@ void LinkConnection::exchangeBytes()
   }
 }
 
-void LinkConnection::startConnection(LinkState startState)
+void LinkConnection::initalizeConnection()
 {
-  switch (startState)
-  {
-  case INITIAL_CONNECTION:
-    // Start searching and make sure the first byte sent requests the external clock
-    irq_disable(II_TIMER3);
-    REG_TM3CNT = 0;
-    REG_IF = (1 << II_TIMER3);
-    linkSPI->activate(LinkSPI::Mode::MASTER_256KBPS);
+  // Disable IRQ, just in case it's still running
+  irq_disable(II_TIMER3);
 
-    inData = 0xFF;
-    outData = 0x01;
-    nextOutData = 0x01;
-    globalStateCounter = 0;
-    subStateCounter = 0;
-    subStateChanged = false;
-    enterState = CLOCK_ACQUIRE;
-    exitState = CLOCK_ACQUIRE;
+  // Reset everything to defaults
+  globalStateCounter = 0;
+  subStateCounter = 0;
+  subStateChanged = false;
 
-    REG_TM3D = -DISCOVERY_TIMER_MIN;
-    REG_TM3CNT = TM_FREQ_1024 | TM_IRQ | TM_ENABLE;
-    break;
-  case PACKET_EXCHANGE:
-    REG_TM3D = -0x0040;
-    // REG_TM3D = -0x4000 / 60;
-    REG_TM3CNT = TM_FREQ_1024 | TM_IRQ | TM_ENABLE;
-    break;
-  default:
-    break;
-  }
+  // run handleStateLogic once to set things up before we activate the cable
+  enterState = DISCOVERY_RESET;
+  handleStateLogic();
+  prepareForNextCycle();
 
-  if (startState != INITIAL_CONNECTION)
-  {
-    enterState = startState;
-  }
+  // Start the timer
+  REG_TM3CNT = TM_FREQ_1024 | TM_IRQ | TM_ENABLE;
+  irq_enable(II_TIMER3);
+}
+
+void LinkConnection::startPacketExchange()
+{
+  // Disable IRQ, just in case it's still running
+  irq_disable(II_TIMER3);
+
+  // Set the states and enable the IRQ
+  enterState = PACKET_EXCHANGE;
+  REG_TM3D = -STANDARD_LINK_TIMER;
+  REG_TM3CNT = TM_FREQ_1024 | TM_IRQ | TM_ENABLE;
   irq_enable(II_TIMER3);
 }
 
@@ -456,21 +443,13 @@ void LinkConnection::handleStateLogic()
 
   switch (enterState)
   {
-  case INITIAL_CONNECTION: // This should never run, but just in case we have it just change to DISCOVERY_RESET.
-    nextOutData = 0x01;
-    exitState = DISCOVERY_RESET;
-    break;
-
+      
   case DISCOVERY_RESET:
     // Reset and try a different timer phase
-    REG_TM3CNT = 0;
-    REG_IF = (1 << II_TIMER3);
-    linkSPI->activate(LinkSPI::Mode::MASTER_256KBPS);
     outData = 0x01;
     nextOutData = 0x01;
-    REG_TM3D = -(DISCOVERY_TIMER_MIN +
+    REG_TM3D = -(DISCOVERY_LINK_TIMER_MIN +
                  (globalStateCounter & DISCOVERY_TIMER_PHASE_MASK));
-    REG_TM3CNT = TM_FREQ_1024 | TM_IRQ | TM_ENABLE;
     exitState = CLOCK_ACQUIRE;
     break;
 
@@ -481,24 +460,20 @@ void LinkConnection::handleStateLogic()
     {
       // Receiving 0x02 while sending 0x01 means the other Game Boy offered
       // external-clock mode and should now have selected the GBA as master.
-      REG_TM3D = -INITIAL_LINK_TIMER;
+      REG_TM3D = -HANDSHAKE_LINK_TIMER;
       exitState = CLOCK_CONFIRM;
     }
     else if (inData == 0xFE)
     {
       // Keep compatibility with an already-established connection where the
       // role-selection byte was completed before discovery began.
-      REG_TM3D = -INITIAL_LINK_TIMER;
+      REG_TM3D = -HANDSHAKE_LINK_TIMER;
       exitState = SAVE_SUCCESS;
       nextOutData = 0x01;
     }
-    else if (subStateCounter >= DISCOVERY_TIMEOUT_TRANSFERS)
-    {
-      exitState = DISCOVERY_RESET;
-    }
     else
     {
-      REG_TM3D = -(DISCOVERY_TIMER_MIN +
+      REG_TM3D = -(DISCOVERY_LINK_TIMER_MIN +
                    (subStateCounter & DISCOVERY_TIMER_PHASE_MASK));
     }
     break;
@@ -509,7 +484,7 @@ void LinkConnection::handleStateLogic()
       exitState = SAVE_SUCCESS;
       nextOutData = 0x01;
     }
-    else if (subStateCounter >= DISCOVERY_CONFIRM_TIMEOUT_TRANSFERS)
+    else if (subStateCounter >= DISCOVERY_RESPONSE_TIMEOUT)
     {
       exitState = DISCOVERY_RESET;
       nextOutData = 0x01;
@@ -564,7 +539,7 @@ void LinkConnection::handleStateLogic()
   case WAIT_FOR_TRADE:
     if (inData == 0xFD)
     {
-      REG_TM3D = -0x0040;
+      REG_TM3D = -STANDARD_LINK_TIMER;
       exitState = TRADE_PREAMBLE;
       // nextOutData defaults to 0x00
     }
@@ -897,6 +872,7 @@ void LinkConnection::handleStateLogic()
 
   case END:
     irq_disable(II_TIMER3);
+    REG_TM3CNT = 0;
     break;
 
   default:
@@ -1308,7 +1284,7 @@ bool LinkConnection::LinkCommand_InitalizeConnection(bool waitForCompletion)
 
   resetLinkPackets();
 
-  globalLinkCable.startConnection(INITIAL_CONNECTION);
+  globalLinkCable.initalizeConnection();
 
   if (waitForCompletion)
   {
@@ -1335,7 +1311,7 @@ bool LinkConnection::LinkCommand_ReloadCurrentBox(bool waitForCompletion)
 
   linkPacketArr[0] = LinkPacket(CMD_ReloadCurrentBox, 0x00, 0x00, determinePacketArrivalAddress(gen));
 
-  globalLinkCable.startConnection(PACKET_EXCHANGE);
+  globalLinkCable.startPacketExchange();
   if (waitForCompletion)
   {
     waitForEnd();
@@ -1390,9 +1366,7 @@ bool LinkConnection::LinkCommand_TransferPokemon(int boxNumber, byte removalArra
   linkPacketArr[0] = LinkPacket(CMD_TransferPokemon, removalArrayLength + SECONDARY_PAYLOAD_HEADER_SIZE, boxNumber, determinePacketArrivalAddress(gen));
   linkPacketArr[0].loadSecondaryPayload(removalArray, removalArrayLength);
 
-  // REG_TM3D = -0x4000 / 60;
-
-  globalLinkCable.startConnection(PACKET_EXCHANGE);
+  globalLinkCable.startPacketExchange();
   if (waitForCompletion)
   {
     waitForEnd();
@@ -1417,7 +1391,7 @@ bool LinkConnection::LinkCommand_SoftReset(bool waitForCompletion)
 
   linkPacketArr[0] = LinkPacket(CMD_SoftReset, 0x00, 0x00, determinePacketArrivalAddress(gen));
 
-  globalLinkCable.startConnection(PACKET_EXCHANGE);
+  globalLinkCable.startPacketExchange();
   if (waitForCompletion)
   {
     waitForEnd();
@@ -1454,7 +1428,7 @@ bool LinkConnection::LinkCommand_ModifySRAMAccess(bool enableSRAM, byte SRAMbank
     linkPacketArr[0] = LinkPacket(CMD_ModifySRAMAccess, 0x00, 0x00, determinePacketArrivalAddress(gen));
   }
 
-  globalLinkCable.startConnection(PACKET_EXCHANGE);
+  globalLinkCable.startPacketExchange();
   if (waitForCompletion)
   {
     waitForEnd();
@@ -1480,7 +1454,7 @@ bool LinkConnection::LinkCommand_RunSecondaryPayload(byte payload[], int payload
   linkPacketArr[0] = LinkPacket(CMD_RunSecondaryPayload, payloadLength + SECONDARY_PAYLOAD_HEADER_SIZE, 0x00, determinePacketArrivalAddress(gen));
   linkPacketArr[0].loadSecondaryPayload(payload, payloadLength);
 
-  globalLinkCable.startConnection(PACKET_EXCHANGE);
+  globalLinkCable.startPacketExchange();
   if (waitForCompletion)
   {
     waitForEnd();
@@ -1527,7 +1501,7 @@ bool LinkConnection::LinkCommand_ReadMemorySection(u32 dataPointer, byte outArra
     }
   }
 
-  globalLinkCable.startConnection(PACKET_EXCHANGE);
+  globalLinkCable.startPacketExchange();
   if (waitForCompletion)
   {
     waitForEnd();

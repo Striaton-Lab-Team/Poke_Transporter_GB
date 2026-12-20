@@ -275,7 +275,6 @@ const u8 GameBoyROMChecksumTable[][4]{
 
 enum LinkState
 {
-    INITIAL_CONNECTION = 0x00,
     DISCOVERY_RESET,
     CLOCK_ACQUIRE,
     CLOCK_CONFIRM,
@@ -423,7 +422,8 @@ public:
     bool skipPrint = false;     // Skips printing to the screen
 
     void setup(const u16 *debug_charset);
-    void startConnection(LinkState startState);
+    void initalizeConnection();
+    void startPacketExchange();
     bool earlyExit();
     void exchangeBytes();
     void printData();
