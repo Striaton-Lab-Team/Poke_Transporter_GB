@@ -33,10 +33,10 @@ extern bool newPkmn; // This is stupid and dumb and stupid but we're storing it 
 
 // Conditionals
 #define COND_ERROR_TIMEOUT_ONE CMDS_END + 0 // Didn't talk to the Cable Club attendant fast enough or cable not connected
-#define COND_ERROR_DISCONNECT CMDS_END + 1  // If you unplug the cable after starting SPI
-#define COND_ERROR_COM_ENDED CMDS_END + 2   // If you don't save the game
+#define COND_ERROR_DISCONNECT CMDS_END + 1  // If you unplug the cable or turn off the GB once the payload is running
+#define COND_ERROR_COM_ENDED CMDS_END + 2   // If you hold L+R to cancel the link (debug only)
 #define COND_ERROR_UNKNOWN_GB_GAME CMDS_END + 3 // If the GB game checksum is not in the list
-#define COND_ERROR_COLOSSEUM CMDS_END + 4   // If the player selects the battle colosseum (shouldn't be possible)
+#define COND_ERROR_COLOSSEUM CMDS_END + 4   // If you talk to the Colosseum attendant (Gen 2 only)
 #define COND_BEAT_E4 CMDS_END + 5
 #define COND_MG_ENABLED CMDS_END + 6
 #define COND_TUTORIAL_COMPLETE CMDS_END + 7
@@ -52,8 +52,9 @@ extern bool newPkmn; // This is stupid and dumb and stupid but we're storing it 
 #define COND_SOME_INVALID_PKMN CMDS_END + 17
 #define COND_IS_HOENN_E CMDS_END + 18
 #define COND_CHECK_MISSINGNO CMDS_END + 19
+#define COND_ERROR_TIME_CAPSULE CMDS_END + 20 // If you talk to the Time Capsule attendant (Gen 2 only)
 
-#define COND_SIZE 20
+#define COND_SIZE 21
 #define COND_END CMDS_END + COND_SIZE
 
 // Ends
