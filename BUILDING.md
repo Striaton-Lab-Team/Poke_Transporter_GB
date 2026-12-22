@@ -47,4 +47,17 @@ build: Builds the ROM
 2. Setup the build environment with  `make setup`.
 3. Configure which ROM to build with `make configure`.
 4. Build the ROM with `make build`.
+## Testing the GB Payloads
+`tools/emulator_payload_tests/test_payloads.py` runs the GB payloads on your own Game Boy ROMs in the [PyBoy](https://github.com/Baekalfen/PyBoy) emulator, from the universal payload to the first packet exchange. It needs Python 3.10 or newer.
+1. Build the payloads with `make build`, or only the payloads with `make -C tools/gb-payload-generator` (`gmake` on macOS) if `rgbds` is installed.
+2. Create a virtual environment and install PyBoy:
+```
+python3 -m venv .venv
+.venv/bin/python -m pip install -r tools/emulator_payload_tests/requirements.txt
+```
+3. Run the tests on a folder of ROMs (or on single ROM files):
+`.venv/bin/python tools/emulator_payload_tests/test_payloads.py path/to/roms`
+
+> Without arguments, it tests the `.gb` and `.gbc` files in the repository root and the files and folders listed in `PTGB_ROM_PATH`, separated by `:` (`;` on Windows).
+> The Korean Gold and Silver are not covered.
 
