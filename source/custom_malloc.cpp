@@ -1,7 +1,8 @@
-#include "custom_malloc.h"
+#include "dbg/debug_mode.h"
 
 #if USE_CUSTOM_MALLOC
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 #include <tonc.h>
 ///
@@ -31,9 +32,8 @@
 
 extern char __end__;
 
-// warning: this static allocation of g_alloc_map limits the maximum g_mem_pool size to 8192 bytes.
-// TODO: if this is not enough, we could change the code to allow a user to set their g_alloc_map with malloc_set_mem_pool()
-static EWRAM_DATA uint32_t g_alloc_map[CUSTOM_MALLOC_POOL_SIZE / (32 * MALLOC_MEM_POOL_PAGE_SIZE)];
+// EWRAM_BSS, so the start code clears it before the global constructors, which already allocate.
+static EWRAM_BSS uint32_t g_alloc_map[CUSTOM_MALLOC_POOL_SIZE / (32 * MALLOC_MEM_POOL_PAGE_SIZE)];
 static uint32_t *g_alloc_map_ptr = g_alloc_map;
 static uint32_t g_alloc_map_bit = ALLOC_MAP_START_BIT;
 
@@ -196,11 +196,6 @@ static uint16_t get_num_pages_for_size(size_t size)
 	return num_pages;
 }
 
-void malloc_init_default_pool(void)
-{
-	memset(g_alloc_map, 0, sizeof(g_alloc_map));  // Clear bitmap
-}
-
 extern "C"
 {
 
@@ -338,10 +333,5 @@ void _free_r(struct _reent *r, void* ptr) {
 
 }
 
-#else
-
-void malloc_init_default_pool(void)
-{	
-}
 #endif
 
