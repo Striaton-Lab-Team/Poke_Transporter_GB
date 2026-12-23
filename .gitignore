@@ -4,12 +4,15 @@ to_compress/
 *.log
 *.sav
 *.gba
+*.gb
+*.gbc
 *.lnk
 *.elf
 *.zip
 *.exe
 .vscode/
 .venv/
+__pycache__/
 source/test_payload.txt
 include/translated_text.h
 source/translated_text.cpp
