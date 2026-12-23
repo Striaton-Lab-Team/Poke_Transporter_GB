@@ -43,6 +43,13 @@ LinkSPI *linkSPI = &linkSPIInstance;
 #define DISCOVERY_TIMER_PHASE_MASK 0x0F // This mask is used to add up to 15 'ticks' to our clock delay
 #define DISCOVERY_RESPONSE_TIMEOUT 180 // Once we have a response from the GB, this is how many transfers we wait before going back and reinitalizing
 
+#define DISCONNECT_BYTE_LIMIT 1024 // How many 0xFF or 0x00 bytes in a row we accept from the payload before treating the GB as disconnected (about 4 seconds)
+
+// Gen 2 sends 0xD0 + the Cable Club room you're in
+#define GEN2_ROOM_TIME_CAPSULE 0xD0
+#define GEN2_ROOM_TRADE_CENTER 0xD1
+#define GEN2_ROOM_COLOSSEUM 0xD2
+
 // Here's a compilation check to ensure that the size of these structs match our expectations.
 // Just update it if you changed the struct members. The data-generator process prints their actual sizes.
 static_assert(sizeof(struct GB_ROM) == 140);
@@ -61,6 +68,21 @@ LinkConnection globalLinkCable;
 static u16 determinePacketArrivalAddress(int gen)
 {
   return (gen == 1) ? 0xC6DC : 0xC8DC;
+}
+
+// Returns the error for a Gen 2 room we can't trade from, or NO_ERROR.
+// Gen 1 sends 0xD0 during the menu too, so it never counts there
+static LinkConnectionError wrongRoomError(int gen, u8 roomByte)
+{
+  if (gen == 2 && roomByte == GEN2_ROOM_TIME_CAPSULE)
+  {
+    return LINK_ERROR_TIME_CAPSULE;
+  }
+  if (gen == 2 && roomByte == GEN2_ROOM_COLOSSEUM)
+  {
+    return LINK_ERROR_COLOSSEUM;
+  }
+  return NO_ERROR;
 }
 
 void linkCableIRQ()
@@ -139,6 +161,8 @@ void LinkConnection::setup(const u16 *debug_charset)
   this->debug_charset = debug_charset;
 
   lastError = NO_ERROR;
+  FF_count = 0;
+  zero_count = 0;
 
   if (g_debug_options.print_link_data == true)
   {
@@ -441,6 +465,19 @@ void LinkConnection::handleStateLogic()
 {
   nextOutData = 0x00; // Set to default first
 
+  if (enterState >= PACKET_EXCHANGE && enterState <= LOAD_NEXT_PACKET)
+  {
+    // The payload answers every byte, so a long run of 0xFF or 0x00 means the cable was pulled or the GB was turned off
+    FF_count = (inData == 0xFF) ? FF_count + 1 : 0;
+    zero_count = (inData == 0x00) ? zero_count + 1 : 0;
+    if (FF_count >= DISCONNECT_BYTE_LIMIT || zero_count >= DISCONNECT_BYTE_LIMIT)
+    {
+      lastError = LINK_ERROR_DISCONNECT;
+      exitState = END;
+      return;
+    }
+  }
+
   switch (enterState)
   {
       
@@ -529,15 +566,45 @@ void LinkConnection::handleStateLogic()
     break;
 
   case MENU_SUCCESS:
-    if (inData == 0xFE)
+  {
+    LinkConnectionError roomError = wrongRoomError(gen, inData);
+    if (roomError != NO_ERROR)
     {
+      // WAIT_FOR_TRADE handles the rest of the room sync
+      lastError = roomError;
       exitState = WAIT_FOR_TRADE;
+      nextOutData = GEN2_ROOM_TRADE_CENTER;
     }
-    nextOutData = inData;
-    break;
+    else
+    {
+      if (inData == 0xFE)
+      {
+        exitState = WAIT_FOR_TRADE;
+      }
+      nextOutData = inData;
+    }
+  }
+  break;
 
   case WAIT_FOR_TRADE:
-    if (inData == 0xFD)
+  {
+    LinkConnectionError roomError = wrongRoomError(gen, inData);
+    if (roomError != NO_ERROR)
+    {
+      // Answering with the Trade Center makes the GB see mismatched rooms and back out
+      lastError = roomError;
+      nextOutData = GEN2_ROOM_TRADE_CENTER;
+    }
+    else if (lastError == LINK_ERROR_TIME_CAPSULE || lastError == LINK_ERROR_COLOSSEUM)
+    {
+      // The GB sends 0xFE between sync bytes, so we're only done once we get something else
+      nextOutData = GEN2_ROOM_TRADE_CENTER;
+      if (inData != 0xFE)
+      {
+        exitState = END;
+      }
+    }
+    else if (inData == 0xFD)
     {
       REG_TM3D = -STANDARD_LINK_TIMER;
       exitState = TRADE_PREAMBLE;
@@ -547,7 +614,8 @@ void LinkConnection::handleStateLogic()
     {
       nextOutData = inData;
     }
-    break;
+  }
+  break;
 
   case TRADE_PREAMBLE:
     if (subStateCounter < 2)
@@ -896,6 +964,10 @@ void LinkConnection::prepareForNextCycle()
 
   if (key_held(KEY_L) && key_held(KEY_R) && DEBUG_MODE)
   {
+    if (lastError == NO_ERROR && exitState != END) // Don't overwrite an earlier error or a finished link
+    {
+      lastError = LINK_ERROR_COM_ENDED;
+    }
     exitState = END;
   }
 

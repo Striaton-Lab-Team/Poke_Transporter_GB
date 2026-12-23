@@ -17,7 +17,6 @@
 #include "dbg/debug_mode.h"
 #include <tonc.h>
 
-int last_error;
 bool newPkmn = false;
 PokeBox box;
 
@@ -63,12 +62,14 @@ Box_Menu box_viewer;
 // CMD_START_LINK
 // COND_ERROR_TIMEOUT_ONE
 // PTGB_DIA_ERROR_TIME_ONE
-// COND_ERROR_TIMEOUT_TWO
+// COND_ERROR_UNKNOWN_GB_GAME
 // PTGB_DIA_ERROR_TIME_TWO
 // COND_ERROR_COM_ENDED
 // PTGB_DIA_ERROR_COM_ENDED
 // COND_ERROR_COLOSSEUM
 // PTGB_DIA_ERROR_COLOSSEUM
+// COND_ERROR_TIME_CAPSULE
+// PTGB_DIA_ERROR_TIME_CAPSULE
 // COND_ERROR_DISCONNECT
 // PTGB_DIA_ERROR_DISCONNECT
 //
@@ -205,6 +206,9 @@ const script_obj_params transfer_script_params[SCRIPT_SIZE] = {
     // PTGB_DIA_J_DEX_NOT_FULL
     {.text_entry_index = PTGB_DIA_J_DEX_NOT_FULL,
         .next_if_true = CMD_END_SCRIPT},
+    // PTGB_DIA_ERROR_TIME_CAPSULE
+    {.text_entry_index = PTGB_DIA_ERROR_TIME_CAPSULE,
+        .next_if_true = PTGB_DIA_START},
     // T_SCRIPT_START
     {.conditional_index = CMD_SHOW_PROF,
         .next_if_true = COND_TUTORIAL_COMPLETE},
@@ -274,13 +278,13 @@ const script_obj_params transfer_script_params[SCRIPT_SIZE] = {
     {.conditional_index = COND_ERROR_COM_ENDED,
         .next_if_true = COND_ERROR_COLOSSEUM,
         .next_if_false = PTGB_DIA_ERROR_COM_ENDED},
-    // COND_ERROR_TIMEOUT_TWO
+    // COND_ERROR_UNKNOWN_GB_GAME
     {.conditional_index = COND_ERROR_UNKNOWN_GB_GAME,
         .next_if_true = COND_ERROR_COM_ENDED,
         .next_if_false = PTGB_DIA_ERROR_TIME_TWO},
     // COND_ERROR_COLOSSEUM
     {.conditional_index = COND_ERROR_COLOSSEUM,
-        .next_if_true = COND_ERROR_DISCONNECT,
+        .next_if_true = COND_ERROR_TIME_CAPSULE,
         .next_if_false = PTGB_DIA_ERROR_COLOSSEUM},
     // COND_BEAT_E4
     {.conditional_index = COND_BEAT_E4,
@@ -341,7 +345,11 @@ const script_obj_params transfer_script_params[SCRIPT_SIZE] = {
     // COND_CHECK_MISSINGNO
     {.conditional_index = COND_CHECK_MISSINGNO,
         .next_if_true = PTGB_DIA_IS_MISSINGNO,
-        .next_if_false = PTGB_DIA_IN_BOX}};
+        .next_if_false = PTGB_DIA_IN_BOX},
+    // COND_ERROR_TIME_CAPSULE
+    {.conditional_index = COND_ERROR_TIME_CAPSULE,
+        .next_if_true = COND_ERROR_DISCONNECT,
+        .next_if_false = PTGB_DIA_ERROR_TIME_CAPSULE}};
 
 // For documentation purposes, here's an overview of the categories of the
 // events script:
@@ -427,6 +435,7 @@ const script_obj_params event_script_params[SCRIPT_SIZE] = {
     // PTGB_DIA_J_DEX_NOT_FULL
     {.text_entry_index = PTGB_DIA_J_DEX_NOT_FULL,
         .next_if_true = CMD_END_SCRIPT},
+    {}, // PTGB_DIA_ERROR_TIME_CAPSULE
     {}, // T_SCRIPT_START
     // E_SCRIPT_START
     {.conditional_index = CMD_SHOW_PROF, .next_if_true = PTGB_DIA_ASK_QUEST},
@@ -460,7 +469,7 @@ const script_obj_params event_script_params[SCRIPT_SIZE] = {
     {}, // COND_ERROR_TIMEOUT_ONE
     {}, // COND_ERROR_DISCONNECT
     {}, // COND_ERROR_COM_ENDED
-    {}, // COND_ERROR_TIMEOUT_TWO
+    {}, // COND_ERROR_UNKNOWN_GB_GAME
     {}, // COND_ERROR_COLOSSEUM
     {}, // COND_BEAT_E4
     {}, // COND_MG_ENABLED
@@ -486,6 +495,7 @@ const script_obj_params event_script_params[SCRIPT_SIZE] = {
     {}, // COND_SOME_INVALID_PKMN
     {}, // COND_IS_HOENN_E
     {}, // COND_CHECK_MISSINGNO
+    {}, // COND_ERROR_TIME_CAPSULE
 };
 
 static bool isFirstTime()
@@ -519,22 +529,24 @@ bool run_conditional(int index)
     switch (index)
     {
 
-    // All of these conditionals need to be fixed, 
-    // but also this is all getting ripped out next anyway with the text engine so...
+    // These return true if the error didn't happen
     case COND_ERROR_COM_ENDED:
-        return globalLinkCable.lastError != COND_ERROR_COM_ENDED;
+        return globalLinkCable.lastError != LINK_ERROR_COM_ENDED;
 
     case COND_ERROR_DISCONNECT:
-        return globalLinkCable.lastError != COND_ERROR_DISCONNECT;
+        return globalLinkCable.lastError != LINK_ERROR_DISCONNECT;
 
     case COND_ERROR_TIMEOUT_ONE:
-        return globalLinkCable.lastError != COND_ERROR_TIMEOUT_ONE;
+        return globalLinkCable.lastError != LINK_ERROR_TIMEOUT_ONE;
 
     case COND_ERROR_UNKNOWN_GB_GAME:
         return globalLinkCable.lastError != UNKNOWN_GB_GAME;
 
     case COND_ERROR_COLOSSEUM:
-        return globalLinkCable.lastError != COND_ERROR_COLOSSEUM;
+        return globalLinkCable.lastError != LINK_ERROR_COLOSSEUM;
+
+    case COND_ERROR_TIME_CAPSULE:
+        return globalLinkCable.lastError != LINK_ERROR_TIME_CAPSULE;
 
     case COND_BEAT_E4:
         return read_flag(curr_GBA_rom.e4_flag) ||
@@ -681,39 +693,50 @@ bool run_conditional(int index)
             }
             globalLinkCable.handleCartIO(); // Does this need to be here?
 
-            load_select_sprites(globalLinkCable.currROM);
-
-            obj_unhide(gba_cart, 0);
-            obj_set_pos(gba_cart, 17 * 8, 14 * 8);
-
-            obj_unhide(cart_shell, 0);
-            obj_set_pos(cart_shell, (8 * 8), (11 * 8) + 11);
-
-            obj_unhide(cart_label, 0);
-            obj_set_pos(cart_label, (8 * 8) + 8, (11 * 8) + 11 + 13);
-
-            obj_unhide(gba_flag, 0);
-            obj_set_pos(gba_flag, 23 * 8, 14 * 8);
-
-            obj_unhide(gb_flag, 0);
-            obj_set_pos(gb_flag, 1.5 * 8, 14 * 8);
-
-            if (globalLinkCable.pccsROMptr != nullptr)
+            // Nothing to read from the GB if the link failed
+            if (globalLinkCable.lastError == NO_ERROR)
             {
-                globalLinkCable.LinkCommand_ReadMemorySection(globalLinkCable.pccsROMptr->wCurrentBoxNum, &globalLinkCable.boxNum, 1);
-                globalLinkCable.boxNum &= 0x7F; // The highest bit of boxNum is set when the box has been changed, so discard it
+                load_select_sprites(globalLinkCable.currROM);
 
-                byte boxDataArray[globalLinkCable.pccsROMptr->box_data_size];
-                globalLinkCable.LinkCommand_ReadMemorySection(globalLinkCable.pccsROMptr->wBoxDataStart,
-                boxDataArray, globalLinkCable.pccsROMptr->box_data_size);
+                obj_unhide(gba_cart, 0);
+                obj_set_pos(gba_cart, 17 * 8, 14 * 8);
 
-                box.loadData(globalLinkCable.gen, globalLinkCable.lang,
-                boxDataArray);
+                obj_unhide(cart_shell, 0);
+                obj_set_pos(cart_shell, (8 * 8), (11 * 8) + 11);
+
+                obj_unhide(cart_label, 0);
+                obj_set_pos(cart_label, (8 * 8) + 8, (11 * 8) + 11 + 13);
+
+                obj_unhide(gba_flag, 0);
+                obj_set_pos(gba_flag, 23 * 8, 14 * 8);
+
+                obj_unhide(gb_flag, 0);
+                obj_set_pos(gb_flag, 1.5 * 8, 14 * 8);
+
+                if (globalLinkCable.pccsROMptr != nullptr)
+                {
+                    globalLinkCable.LinkCommand_ReadMemorySection(globalLinkCable.pccsROMptr->wCurrentBoxNum, &globalLinkCable.boxNum, 1);
+                    globalLinkCable.boxNum &= 0x7F; // The highest bit of boxNum is set when the box has been changed, so discard it
+
+                    byte boxDataArray[globalLinkCable.pccsROMptr->box_data_size];
+                    globalLinkCable.LinkCommand_ReadMemorySection(globalLinkCable.pccsROMptr->wBoxDataStart,
+                    boxDataArray, globalLinkCable.pccsROMptr->box_data_size);
+
+                    // The reads stop early if the link fails
+                    if (globalLinkCable.lastError == NO_ERROR)
+                    {
+                        box.loadData(globalLinkCable.gen, globalLinkCable.lang,
+                        boxDataArray);
+                    }
+                }
             }
         }
+        // Don't leave the link status text over the professor
+        tte_erase_rect(0, 0, H_MAX, V_MAX);
+        link_animation_state(state_off);
+        oam_copy(oam_mem, obj_buffer, num_sprites);
         reload_textbox_background();
         load_flex_background(FBG_Fennel, 2);
-        link_animation_state(state_off);
 
         return true;
 
