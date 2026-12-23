@@ -58,6 +58,8 @@ python3 -m venv .venv
 3. Run the tests on a folder of ROMs (or on single ROM files):
 `.venv/bin/python tools/emulator_payload_tests/test_payloads.py path/to/roms`
 
+> `python3 -m unittest discover -s tools/emulator_payload_tests` runs the checks that need no ROM.
+
 > Without arguments, it tests the `.gb` and `.gbc` files in the repository root and the files and folders listed in `PTGB_ROM_PATH`, separated by `:` (`;` on Windows).
 > The Korean Gold and Silver are not covered.
 

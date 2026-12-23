@@ -46,7 +46,8 @@ CONTAINER_DEF = REPO_ROOT / "container/GB_Payloads.containerdef"
 REQUIREMENTS = Path(__file__).resolve().parent / "requirements.txt"
 PCCS_ROM_VALUES_DIR = REPO_ROOT / "PCCS/tools/table-generator/src/gb_rom_values"
 
-# Stack pointer at the enemy party list.
+# Stack pointer at the enemy party list. Measure it after walking into the Trade Center from a save:
+# jumping to the map from another state gives a different depth.
 GEN1_PARTY_LIST_SP = 0xDFE5
 # loadCurrGameFromChecksum looks Gen 2 checksums up from this row on, Gen 1 ones before it.
 GEN2_FIRST_ROM = "GOLD_JP_v0"
@@ -63,6 +64,11 @@ ECHO_RAM_START = 0xE000
 ECHO_RAM_END = 0xFE00
 SRAM_START = 0xA000
 SRAM_END = 0xC000
+SERIAL_DATA = 0xFF01
+SERIAL_CONTROL = 0xFF02
+SERIAL_START = 0x80
+INTERRUPT_FLAG = 0xFF0F
+SERIAL_INTERRUPT = 0x08
 ROM_BANK_SIZE = 0x4000
 INCSYM_DEF = re.compile(r"\s*DEF\s+(\w+)\s*(?:=|EQU)\s*(?:\$|0[xX])?([0-9a-fA-F]+)")
 
@@ -116,6 +122,8 @@ GEN1_LINK_SYMBOLS = GEN1_WRAM_SYMBOLS + (
 )
 # Called by the specific payload's first command, ReloadCurrentBox, when the game has them.
 GEN1_SPECIFIC_CALLS = ("CallFunctionInTable", "Bankswitch", "SetMapTextPointer")
+# The specific payload's text box ends with a jump to PlaceStringAndDelay3, found in bank 1 from these symbols.
+GEN1_PLACE_STRING_AND_DELAY3_SYMBOLS = ("PlaceString", "Delay3")
 # Yellow builds whose party list printing waits for A presses.
 GEN1_PRESS_A_VARIANTS = ("YELLOW_EN",)
 # Called by the specific payload's first command, ReplaceTextBox.
@@ -391,6 +399,52 @@ def gen1_symbols(
     return derive_gen1_symbols(variant, symbols, rom_bytes, pccs)
 
 
+def find_partner_name_call(rom_bytes: bytes, place_string: int, tilemap: int) -> tuple[int, int, int]:
+    """Find the bank, name and tilemap addresses the trade screen prints the partner's name with.
+
+    It's the second of two `ld hl, nn / ld de, nn / call PlaceString`, right after the player's at the top of the screen.
+    """
+    def call(side: str) -> bytes:
+        return (
+            rf"\x21(?P<{side}_hl>..)\x11(?P<{side}_de>.[\xD0-\xDF])\xCD".encode()
+            + re.escape(place_string.to_bytes(2, "little"))
+        )
+
+    def word(match: re.Match[bytes], name: str) -> int:
+        return int.from_bytes(match.group(name), "little")
+
+    # A lookahead, so a call right before the player's doesn't hide it.
+    pattern = re.compile(rb"(?=" + call("player") + rb".{0,3}?" + call("partner") + rb")", re.S)
+    found = [
+        (match.start() // ROM_BANK_SIZE, word(match, "partner_de"), word(match, "partner_hl"))
+        for match in pattern.finditer(rom_bytes)
+        if tilemap <= word(match, "player_hl") < tilemap + 2 * 20
+    ]
+    if len(found) != 1:
+        raise ValueError(f"found {len(found)} calls printing the trade partner's name, expected 1")
+    return found[0]
+
+
+def find_place_string_and_delay3(rom_bytes: bytes, symbols: dict[str, int]) -> int:
+    """Find `call PlaceString / ld a, 1 / ldh [nn], a / jp Delay3` in bank 1."""
+    place_string, delay3 = (symbols[name] for name in GEN1_PLACE_STRING_AND_DELAY3_SYMBOLS)
+    pattern = re.compile(
+        b"\xCD" + re.escape(place_string.to_bytes(2, "little"))
+        + b"\x3E\x01\xE0.\xC3" + re.escape(delay3.to_bytes(2, "little")),
+        re.S,
+    )
+    found = [match.start() for match in pattern.finditer(rom_bytes, ROM_BANK_SIZE, 2 * ROM_BANK_SIZE)]
+    if len(found) != 1:
+        raise ValueError("PlaceStringAndDelay3 is not in bank 1 exactly once")
+    return found[0]
+
+
+def gen1_specific_jumps(symbols: dict[str, int], rom_bytes: bytes) -> dict[str, int]:
+    if not all(name in symbols for name in GEN1_PLACE_STRING_AND_DELAY3_SYMBOLS):
+        return {}
+    return {"PlaceStringAndDelay3": find_place_string_and_delay3(rom_bytes, symbols)}
+
+
 def header_triple(region_bytes: bytes) -> tuple[int, int, int]:
     return region_bytes[0x014D], region_bytes[0x014E], region_bytes[0x014F]
 
@@ -423,6 +477,10 @@ def lookup_ptgb_checksum(
 
 def format_bytes(values: Iterable[int]) -> str:
     return " ".join(f"{value:02X}" for value in values)
+
+
+def format_addresses(addresses: dict[str, int]) -> str:
+    return ", ".join(f"{name} ({address:#06x})" for name, address in addresses.items())
 
 
 def find_party_list_dest(
@@ -513,6 +571,7 @@ class PtgbLinkSide:
         checksum_hl: int,
         packet_de: int,
         specific_calls: dict[str, int],
+        specific_jumps: dict[str, int],
     ) -> None:
         self.pyboy = pyboy
         self.result = result
@@ -526,6 +585,8 @@ class PtgbLinkSide:
         self.packet_de = packet_de
         # Home bank routines the specific payload has to call before its first packet
         self.specific_calls = specific_calls
+        # Routines the specific payload has to jump to, found in the game's code
+        self.specific_jumps = specific_jumps
         self.missing_calls: dict[str, int] = {}
         self.frame = 0
         self.checksum_frame: int | None = None
@@ -592,13 +653,16 @@ class PtgbLinkSide:
             reply = self.reply
             self.reply = None
             self.specific_sent = True
+            self.check_specific_jumps(reply)
+            if self.done:
+                return
             self.hook_specific_calls()
             emulated_exchange_return(self.pyboy, rf, ret, hl, de, count, reply[1:256])
         elif count == 0x0C and hl == self.checksum_hl and de == self.packet_de and self.specific_sent:
             if self.missing_calls:
                 self.fail(
                     "the specific payload never called "
-                    + ", ".join(f"{name} ({address:#06x})" for name, address in self.missing_calls.items())
+                    + format_addresses(self.missing_calls)
                     + f"; {self.payload_paths[self.variant].name} may be built for another game"
                 )
             else:
@@ -608,6 +672,19 @@ class PtgbLinkSide:
             self.fail(
                 f"unexpected serial exchange {registers} after "
                 f"{self.checksum_packets} checksum packet(s)"
+            )
+
+    def check_specific_jumps(self, payload: bytes) -> None:
+        missing = {
+            name: address
+            for name, address in self.specific_jumps.items()
+            if bytes([0xC3, address & 0xFF, address >> 8]) not in payload
+        }
+        if missing:
+            self.fail(
+                "the specific payload has no jump to "
+                + format_addresses(missing)
+                + f"; {self.payload_paths[self.variant].name} may be built for another game"
             )
 
     def hook_specific_calls(self) -> None:
@@ -662,9 +739,48 @@ class PtgbLinkSide:
             self.fail(problem)
 
 
+def serial_interrupt_handler(rom_bytes: bytes) -> int:
+    """Read the target of the `jp nn` at the serial interrupt vector."""
+    if rom_bytes[0x58] != 0xC3:
+        raise ValueError(f"serial interrupt vector 0x0058 holds {rom_bytes[0x58]:#04x}, not jp nn")
+    return rom_bytes[0x59] | (rom_bytes[0x5A] << 8)
+
+
+def rom_bank_address(rom_bytes: bytes) -> int:
+    """Read hROMBank from the bank switch at rst $10, `ldh [nn], a`."""
+    if rom_bytes[0x10] != 0xE0:
+        raise ValueError("rst $10 does not start with ldh [hROMBank], a")
+    return 0xFF00 | rom_bytes[0x11]
+
+
+def serial_status_address(rom_bytes: bytes) -> int:
+    """Read hSerialConnectionStatus from the serial interrupt's `ldh a, [nn] / inc a`."""
+    handler = serial_interrupt_handler(rom_bytes)
+    match = re.search(rb"\xF0(.)\x3C", rom_bytes[handler : handler + 0x40], re.S)
+    if match is None:
+        raise ValueError(f"no connection status check in the serial interrupt at {handler:#06x}")
+    return 0xFF00 | match.group(1)[0]
+
+
+def connect_link(pyboy: PyBoy, status_address: int) -> None:
+    # PTGB has the clock
+    pyboy.memory[status_address] = 0x01
+    pyboy.memory[SERIAL_CONTROL] = SERIAL_START
+
+
+def clock_byte(pyboy: PyBoy) -> None:
+    # PTGB never stops sending bytes, so serial interrupts keep coming while the payload starts.
+    # PyBoy has no external clock, so finish the transfer here.
+    if pyboy.memory[SERIAL_CONTROL] & SERIAL_START:
+        pyboy.memory[SERIAL_DATA] = 0x00
+        pyboy.memory[SERIAL_CONTROL] = 0x00
+        pyboy.memory[INTERRUPT_FLAG] |= SERIAL_INTERRUPT
+
+
 def run_link(pyboy: PyBoy, side: PtgbLinkSide, frames: int, press_a: bool = False) -> int:
     for frame in range(frames):
         side.frame = frame
+        clock_byte(pyboy)
         if press_a:
             if frame % 2 == 0:
                 pyboy.button_press("a")
@@ -731,6 +847,8 @@ def run_gen1(
     stem, name_len = GEN1_META[variant]
     try:
         symbols = gen1_symbols(variant, stem, rom_bytes, pccs)
+        specific_jumps = gen1_specific_jumps(symbols, rom_bytes)
+        serial_status = serial_status_address(rom_bytes)
     except (KeyError, OSError, ValueError) as exc:
         result.add_diag(f"cannot resolve link symbols for {variant}: {exc}")
         return
@@ -786,11 +904,14 @@ def run_gen1(
             pyboy.memory[rng_block + offset] = 0xFD
         for offset in range(10):
             pyboy.memory[rng_block + 7 + offset] = universal_bytes[offset]
+        pyboy.memory[rng_block + 17] = 0xFE
 
+        # Serial_ExchangeBytes doesn't store the first preamble byte of a block.
         for offset in range(424):
-            pyboy.memory[serial_buffer + offset] = universal_bytes[10 + offset]
-        for offset in range(200):
-            pyboy.memory[0xC5D0 + offset] = universal_bytes[436 + offset]  # wSerialEnemyMonsPatchList
+            pyboy.memory[serial_buffer + offset] = universal_bytes[11 + offset]
+        patch_list = universal_bytes[437:].ljust(200, b"\x00")
+        for offset, value in enumerate(patch_list):
+            pyboy.memory[0xC5D0 + offset] = value  # wSerialEnemyMonsPatchList
 
         # Simulate the game's copy from the received stream into wLinkEnemyTrainerName
         # and the enemy party area.
@@ -824,6 +945,18 @@ def run_gen1(
             destination += 1
             remaining -= 1
 
+        # The game puts the 0xFE bytes back into the enemy party, at the offsets in the patch list's two parts.
+        patched = species_addr + 7  # wEnemyMons
+        parts = 2
+        for value in patch_list:
+            if value == 0xFF:
+                parts -= 1
+                if parts == 0:
+                    break
+                patched += 0xFC
+            elif value not in (0x00, 0xFD, 0xFE):
+                pyboy.memory[patched + value - 1] = 0xFE
+
         for address in range(0xC6E8, 0xC6E8 + 1300):  # wOverworldMap
             pyboy.memory[address] = 0x0E
         block20 = [
@@ -835,6 +968,7 @@ def run_gen1(
                 pyboy.memory[0xC6E8 + 36 + row * 11 + col] = block20[row * 5 + col]
 
         pyboy.memory[link_state] = 0x32
+        connect_link(pyboy, serial_status)
         rf.HL = dest_hl
         rf.D = species_addr >> 8
         rf.E = species_addr & 0xFF
@@ -854,6 +988,7 @@ def run_gen1(
             checksum_hl=0xC6D0,
             packet_de=0xC6DC,
             specific_calls={name: symbols[name] for name in GEN1_SPECIFIC_CALLS if name in symbols},
+            specific_jumps=specific_jumps,
         )
         pyboy.hook_register(0, serial_hook_addr, side.on_serial, None)
         frame_count = run_link(pyboy, side, 220, press_a=variant in GEN1_PRESS_A_VARIANTS)
@@ -872,9 +1007,14 @@ def run_gen1(
             pyboy.stop(save=False)
 
 
-def build_gen2_stream(universal_bytes: bytes) -> tuple[bytes, bytes]:
+def build_gen2_stream(universal_bytes: bytes, japanese: bool) -> tuple[bytes, bytes]:
+    """Lay the stream out like the game has it when it prints the partner's name.
+
+    The Japanese names are 5 bytes shorter, so there's more space between the name and the rest of the party.
+    """
     raw_party = universal_bytes[10:460]
-    patch_list = universal_bytes[460:660]
+    patch_list = universal_bytes[461 if japanese else 462 :].ljust(200, b"\x00")
+    gap = 13 if japanese else 8
 
     skip = 0
     while skip < len(raw_party) and raw_party[skip] in (0x00, 0xFD, 0xFE):
@@ -889,9 +1029,7 @@ def build_gen2_stream(universal_bytes: bytes) -> tuple[bytes, bytes]:
     if len(copied) != 441:
         raise ValueError(f"Gen 2 party stream decoded to {len(copied)} bytes, expected 441")
 
-    # The game's final copied wOT memory starts with 29 bytes of <NEXT>
-    # (21 from the link stream plus the 8-byte gap bytes) before byte 0x01.
-    stream = bytes(copied[:21]) + b"\x4E" * 8 + bytes(copied[21:])
+    stream = bytes(copied[:21]) + b"\x4E" * gap + bytes(copied[21:])
     return stream, patch_list
 
 
@@ -902,8 +1040,6 @@ def run_gen2(
     rows: list[tuple[int, int, int, str]],
     payload_paths: dict[str, Path],
     universal_bytes: bytes,
-    stream: bytes,
-    patch_list: bytes,
     pccs: dict[str, dict[str, int]],
     mode: str = LINK_NORMAL,
 ) -> None:
@@ -915,14 +1051,15 @@ def run_gen2(
             patch_addr = wram_address(values["wSerialEnemyMonsPatchList"])
             stack = wram_address(values["stack_overwrite_location"])
         else:
-            serial_pointer = rom_bytes[0x59] | (rom_bytes[0x5A] << 8)
-            serial_target = serial_pointer + meta["serial_offset"]
+            serial_target = serial_interrupt_handler(rom_bytes) + meta["serial_offset"]
             patch_addr = meta["patch_addr"]
             stack = meta["stack"]
         symbols = load_incsym(meta["stem"])
         place_string = symbols["PlaceString"]
         options_addr = symbols["wOptions"]
-        w_tilemap = symbols["wTilemap"]
+        name_bank, name_addr, name_dest = find_partner_name_call(rom_bytes, place_string, symbols["wTilemap"])
+        serial_status = serial_status_address(rom_bytes)
+        rom_bank = rom_bank_address(rom_bytes)
         specific_calls = {name: symbols[name] for name in GEN2_SPECIFIC_CALLS}
     except (KeyError, OSError, ValueError) as exc:
         result.add_diag(f"cannot resolve link symbols for {variant}: {exc}")
@@ -934,6 +1071,12 @@ def run_gen2(
         )
         return
 
+    try:
+        stream, patch_list = build_gen2_stream(universal_bytes, japanese="_JP" in variant)
+    except ValueError as exc:
+        result.add_diag(str(exc))
+        return
+
     pyboy = None
     try:
         pyboy = boot_pyboy(rom_bytes)
@@ -943,9 +1086,8 @@ def run_gen2(
 
         pyboy.memory[options_addr] = (pyboy.memory[options_addr] | 0x10) & 0xFF
 
-        scratch = 0xCA00
         for offset, value in enumerate(stream):
-            pyboy.memory[scratch + offset] = value
+            pyboy.memory[name_addr + offset] = value
         for offset, value in enumerate(patch_list):
             pyboy.memory[patch_addr + offset] = value
 
@@ -961,13 +1103,17 @@ def run_gen2(
             checksum_hl=0xC8D0,
             packet_de=0xC8DC,
             specific_calls=specific_calls,
+            specific_jumps={},
         )
         pyboy.hook_register(0, serial_target, side.on_serial, None)
 
-        hl_start = (w_tilemap + 8 * 20 + 4) & 0xFFFF
-        rf.HL = hl_start
-        rf.D = scratch >> 8
-        rf.E = scratch & 0xFF
+        pyboy.memory[0x2000] = name_bank
+        pyboy.memory[rom_bank] = name_bank
+        connect_link(pyboy, serial_status)
+
+        rf.HL = name_dest
+        rf.D = name_addr >> 8
+        rf.E = name_addr & 0xFF
         start_with_interrupts(pyboy, place_string, stack)
 
         frame_count = run_link(pyboy, side, 160)
@@ -1021,7 +1167,6 @@ def main() -> int:
         pccs = load_pccs_rom_values()
         gen1_universal = GEN1_UNIVERSAL.read_bytes()
         gen2_universal = GEN2_UNIVERSAL.read_bytes()
-        gen2_stream, gen2_patch = build_gen2_stream(gen2_universal)
     except (OSError, ValueError) as exc:
         print(f"Failed to load the PTGB tables or payload build artifacts: {exc}", file=sys.stderr)
         return 2
@@ -1092,8 +1237,6 @@ def main() -> int:
                 rows,
                 payload_path_by_variant,
                 gen2_universal,
-                gen2_stream,
-                gen2_patch,
                 pccs,
             )
         else:
@@ -1130,8 +1273,6 @@ def main() -> int:
                 rows,
                 payload_path_by_variant,
                 gen2_universal,
-                gen2_stream,
-                gen2_patch,
                 pccs,
                 LINK_UNTESTED,
             )
