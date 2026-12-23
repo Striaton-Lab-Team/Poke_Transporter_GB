@@ -147,7 +147,7 @@ DEF hBGMapMode EQU $FFD4
 DEF DelayFrames EQU 0x0468
 DEF PlaceString EQU 0x106E
 DEF Predef EQU 0x2D64
-DEF RemoveMonFromPartyOrBox EQU 0x6038
+DEF RemoveMonFromPartyOrBox EQU 0x6009
 DEF RemoveMonFromPartyOrBoxBank EQU 0x03
 DEF SaveBox EQU 0x4E0C
 DEF SaveBoxBank EQU 0x05
