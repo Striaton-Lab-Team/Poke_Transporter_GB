@@ -28,7 +28,6 @@
 #include "FileContainerReader.h"
 #include "translated_text.h"
 #include "text_tables.h"
-#include "custom_malloc.h"
 #include "sound.h"
 
 /*
@@ -425,7 +424,6 @@ int main(void)
 {
 	// Clear VRAM. We use it as extra BSS.
 	RegisterRamReset(RESET_VRAM);
-	malloc_init_default_pool();
 	initialization_script();
 
 	// Set colors based on current ROM
