@@ -32,6 +32,8 @@
 
 extern char __end__;
 
+// warning: this static allocation of g_alloc_map limits the maximum g_mem_pool size to 8192 bytes.
+// TODO: if this is not enough, we could change the code to allow a user to set their g_alloc_map with malloc_set_mem_pool()
 // EWRAM_BSS, so the start code clears it before the global constructors, which already allocate.
 static EWRAM_BSS uint32_t g_alloc_map[CUSTOM_MALLOC_POOL_SIZE / (32 * MALLOC_MEM_POOL_PAGE_SIZE)];
 static uint32_t *g_alloc_map_ptr = g_alloc_map;
