@@ -12,7 +12,6 @@
 #include <cstdlib>
 #include <stdarg.h>
 #include <ctype.h>
-#include "custom_malloc.h"
 
 // recommended for a 32 bit system to have at least 33 bytes available
 // source: https://cplusplus.com/reference/cstdlib/itoa/
